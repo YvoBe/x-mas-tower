@@ -8092,6 +8092,16 @@ const deinSchild = (() => {   // schwebendes Schild "Dein Haus" über deiner Tü
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
   sp.scale.set(2.4, 0.75, 1); sp.visible = false; scene.add(sp); WELT_TEILE.wonderland.push(sp); return sp;
 })();
+// Fährt ein Bus oder Auto durch die Kamera, wird es kurz ausgeblendet (sonst ist der ganze Bildschirm blau/grau)
+const _kamLokal = new THREE.Vector3();
+function fahrzeugeVorKamera() {
+  for (const liste of [FAHRZEUGE, W_FAHRZEUGE]) for (const f of liste) {
+    const g = f.g; _kamLokal.copy(camera.position); g.worldToLocal(_kamLokal);
+    const halb = (f.istBus ? 5.6 : (f.laenge || 4.6) / 2 + 0.6), drin = Math.abs(_kamLokal.x) < halb && Math.abs(_kamLokal.z) < 1.9 && _kamLokal.y < 4.2;
+    if (drin && g.visible) { g.visible = false; g.userData.vorKamera = true; }
+    else if (!drin && g.userData.vorKamera) { g.visible = true; g.userData.vorKamera = false; }
+  }
+}
 function tuerenStellen() {
   for (const h of W_HAEUSER) {
     const abgeschlossen = h.nr === meinHaus && hausZu;
@@ -8564,8 +8574,8 @@ async function firebaseNetz() {
       return {
         senden(patch) {
           const { l, n, ...rest } = patch;
-          if (l) db.set(infoRef, { l, n }).catch(() => {});
-          db.set(posRef, rest).catch(() => {});
+          const sauber = (o) => JSON.parse(JSON.stringify(o));   // Firebase mag kein "undefined" (z. B. alte Figur ohne Blush)
+          try { if (l) db.set(infoRef, sauber({ l, n: n ?? '' })).catch(() => {}); db.set(posRef, sauber(rest)).catch(() => {}); } catch (e) {}
         },
         async verlassen() {
           aus.forEach((f) => f());
@@ -8852,6 +8862,7 @@ function schleife() {
     if (startFiguren[0].figur.visible) for (const f of startFiguren) f.figur.visible = false;
     try { update(dt); } catch (e) { fehlerMelden(e); }
     try { mehrspielerUpdate(dt); } catch (e) { fehlerMelden(e); }
+    fahrzeugeVorKamera();
     renderer.render(scene, camera);
   }
 }
